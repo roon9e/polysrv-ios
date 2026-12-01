@@ -150,7 +150,7 @@ def runtime_host_rewrites(host):
             'ShareControllerParams(subject: .url("https://' + runtime + '/\\(currentAddressName)")',
         ),
         (
-            'submodules/ShareController/Sources/ShareController.swift',
+            'submodules/ShareController/Sources/ExternalShare.swift',
             'url = "https://t.me/\\(addressName)/\\(message.id.id)"',
             'url = "https://' + runtime + '/\\(addressName)/\\(message.id.id)"',
         ),
@@ -259,8 +259,11 @@ def rewrite_tg_scheme(text, short):
 
 
 def read(path):
+    # The anchors are written with LF, but a Windows checkout (autocrlf=true)
+    # hands back CRLF. Match on a normalised copy so a multi-line anchor works
+    # on either platform; write() puts LF back, which git normalises anyway.
     with open(path, 'r', encoding='utf-8', newline='') as f:
-        return f.read()
+        return f.read().replace('\r\n', '\n')
 
 
 def write(path, text):
@@ -565,26 +568,34 @@ class Branding:
         swept_files = 0
         swept_links = 0
         for rel, (old, new) in dual.items():
-            text = read(self.path(rel))
+            path = self.path(rel)
+            if not os.path.isfile(path):
+                self.report(False, 'dual-host scanner line in ' + rel + ' (file missing)')
+                continue
+            text = read(path)
             if new in text:
                 continue
             if old not in text:
                 self.report(False, 'dual-host scanner line in ' + rel)
                 continue
-            write(self.path(rel), text.replace(old, new, 1))
+            write(path, text.replace(old, new, 1))
             self.report(True, 'dual-host scanner line in ' + rel)
 
         # Before the sweep, so the lines below have no t.me left for it to find.
         runtime_hosts = 0
         for rel, old, new in runtime_host_rewrites(host):
-            text = read(self.path(rel))
+            path = self.path(rel)
+            if not os.path.isfile(path):
+                self.report(False, 'runtime-host link in ' + rel + ' (file missing)')
+                continue
+            text = read(path)
             if new in text:
                 runtime_hosts += 1
                 continue
             if old not in text:
                 self.report(False, 'runtime-host link in ' + rel)
                 continue
-            write(self.path(rel), text.replace(old, new, 1))
+            write(path, text.replace(old, new, 1))
             runtime_hosts += 1
             self.report(True, 'runtime-host link in ' + rel)
 
@@ -635,14 +646,14 @@ class Branding:
 
         # Each rewritten scanner line must be present verbatim.
         for rel, _old, new in dual:
-            if new not in read(self.path(rel)):
+            if not os.path.isfile(self.path(rel)) or new not in read(self.path(rel)):
                 self.report(False, 'dual-host scanner line missing in ' + rel)
 
         # And each link that takes its host from the server: if upstream moves
         # one, the file silently keeps a t.me literal (or, worse, a half-rewritten
         # line), which is exactly what this fails on.
         for rel, _old, new in runtime_host_rewrites(self.cfg['general']['host']):
-            if new not in read(self.path(rel)):
+            if not os.path.isfile(self.path(rel)) or new not in read(self.path(rel)):
                 self.report(False, 'runtime-host link missing in ' + rel)
 
         # The upstream hosts have to survive as fallbacks, or an inbound t.me
@@ -669,7 +680,7 @@ class Branding:
                 dirnames[:] = sorted(d for d in dirnames if d != 'Generated')
                 for name in sorted(filenames):
                     if name.endswith(SHARE_LINK_SUFFIXES):
-                        found.append(os.path.relpath(os.path.join(dirpath, name), self.root))
+                        found.append(os.path.relpath(os.path.join(dirpath, name), self.root).replace(os.sep, '/'))
         return found
 
     # ------- bare hosts and the tg:// scheme -------
@@ -744,6 +755,9 @@ class Branding:
         # on purpose - a t.me link from outside still has to resolve internally -
         # so exactly one bare literal is expected there and nowhere else.
         allowed_bare['submodules/UrlHandling/Sources/UrlHandling.swift'] = 1
+        # A test feeds a bare "t.me" to the URL-entity parser to check that it is
+        # recognised as a link; it is input, not a link the app emits.
+        allowed_bare['submodules/TextFormat/Tests/StringWithAppliedEntitiesBlockFontsTests.swift'] = 1
 
         problems = []
         for rel in self.link_sources():

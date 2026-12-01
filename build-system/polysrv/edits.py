@@ -200,7 +200,7 @@ EDITS = [
             "            let defaultDatacenterId: Int = 2\n"
             "            #endif\n"
             "            let datacenterId = PolySrvServers.shared.server(forAccount: self.id)?.mainDcId ?? defaultDatacenterId\n"
-            "            return initializedNetwork(accountId: self.id, arguments: self.networkArguments, supplementary: false, datacenterId: datacenterId, keychain: keychain, basePath: self.basePath, testingEnvironment: self.testingEnvironment, languageCode: localizationSettings?.primaryComponent.languageCode, proxySettings: proxySettings, networkSettings: networkSettings, networkEngine: networkEngine, phoneNumber: nil, useRequestTimeoutTimers: false, appConfiguration: appConfiguration)\n"
+            "            return initializedNetwork(accountId: self.id, arguments: self.networkArguments, supplementary: false, datacenterId: datacenterId, keychain: keychain, basePath: self.basePath, testingEnvironment: self.testingEnvironment, languageCode: localizationSettings?.primaryComponent.languageCode, proxySettings: proxySettings, networkSettings: networkSettings, networkEngine: networkEngine, phoneNumber: nil, useRequestTimeoutTimers: false, appConfiguration: appConfiguration, awaitsLaunchLead: false)\n"
             "            |> map { network in\n"
             "                let updated = UnauthorizedAccount(accountManager: accountManager, networkArguments: self.networkArguments, id: self.id, rootPath: self.rootPath, basePath: self.basePath, testingEnvironment: self.testingEnvironment, postbox: self.postbox, network: network)\n"
             "                updated.shouldBeServiceTaskMaster.set(self.shouldBeServiceTaskMaster.get())\n"
@@ -821,6 +821,19 @@ EDITS = [
         ),
         "new": (
             "                            existingAccountPeerKeys.insert(AccountPeerKey(peerId: account.peerId, isTestingEnvironment: account.testingEnvironment, polySrvScope: PolySrvServers.shared.boundScope(forAccount: accountRecord.0)))\n"
+        ),
+    },
+    # PolySRV: the same key, seeded from the primary account's own peer before
+    # the added accounts are scanned (upstream added this site in 13.5). Its
+    # context is the account's, so its scope comes from that account's id.
+    {
+        "file": SHARED_ACCOUNT_CONTEXT_SWIFT,
+        "label": "SharedAccountContext.swift dedup by server scope (seed existing)",
+        "old": (
+            "                        existingAccountPeerKeys.insert(AccountPeerKey(peerId: context.account.peerId, isTestingEnvironment: context.account.testingEnvironment))\n"
+        ),
+        "new": (
+            "                        existingAccountPeerKeys.insert(AccountPeerKey(peerId: context.account.peerId, isTestingEnvironment: context.account.testingEnvironment, polySrvScope: PolySrvServers.shared.boundScope(forAccount: context.account.id)))\n"
         ),
     },
     # PolySRV: the account cap counts every server, as desktop's does

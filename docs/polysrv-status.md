@@ -1,15 +1,45 @@
 # PolySRV iOS — status, handoff and TODOs
 
 Working notes for continuing this work on another machine. Everything here is on
-the `polysrv` branch of `https://github.com/roon9e/polysrv-ios`; the design
+the `dev` working branch of `https://github.com/roon9e/polysrv-ios` (the `master`
+release branch is the same tree squashed to one commit over upstream); the design
 rationale for the overlay pipeline itself is in
 [`build-system/polysrv/README.md`](../build-system/polysrv/README.md), and the
 repo's general rules are in [`CLAUDE.md`](../CLAUDE.md) and
 [`AGENTS.md`](../AGENTS.md).
 
-Last updated: 2026-10-30 (later), on top of upstream
-`TelegramMessenger/Telegram-iOS@279f89e4d4` (**13.1.2**). The device findings and
-the fixes for them are in §0b below.
+Last updated: 2026-12-01, on top of upstream
+`TelegramMessenger/Telegram-iOS@4334a025cf` (**13.5**). The rebase and the port
+are in §0a below; the earlier device findings and fixes are in §0b.
+
+## 0a. Rebase onto upstream 13.5 (2026-12-01)
+
+* **Rebased onto upstream `master` = `4334a025cf` (`release-13.5`).** The branch
+  had been on upstream `279f89e4d4` (13.1.2); its PolySRV commits were replayed
+  on top of 13.5, so `versions.json` is now **13.5** (upstream's own bump, the
+  fork edits nothing there). The overlay touches no upstream source, so the only
+  rebase conflict was `.gitmodules`: upstream dropped the `submodules/rlottie`
+  submodule (rlottie is vendored into the Watch app now), so the resolution is
+  upstream's module set with the fork's one absolute-URL fix
+  (`submodules/TgVoipWebrtc/tgcalls` -> `https://github.com/TelegramMessenger/tgcalls.git`).
+* **`apply_polysrv.py` needed no change** on 13.5: every anchored edit still
+  found its text (checked by applying branding then the overlay to the rebased
+  tree; both exit 0, no `MISSING ANCHOR`).
+* **`apply_branding.py` had to follow two upstream moves** (commit `Port branding
+  to upstream 13.5`):
+  * the message-permalink rewrite moved `ShareController/Sources/ShareController.swift`
+    -> `ShareController/Sources/ExternalShare.swift`;
+  * the new `TextFormat/Tests/StringWithAppliedEntitiesBlockFontsTests.swift`
+    feeds a bare `"t.me"` to the entity parser, so it is allowlisted as test
+    input in `verify_host_and_scheme`.
+  The same commit makes the script report a missing file as a failed transform
+  instead of crashing, and normalises its `read()` (CRLF -> LF) and
+  `link_sources()` paths so it validates on a Windows checkout, matching
+  `apply_polysrv.py`'s existing `read_normalized`.
+* **The golden cache is cold for 13.5.** The cache key is `versions.json` +
+  `.bazelrc`, so the version bump changes it and the first build of the new key
+  compiles from scratch. Dispatch `seed_cache: true` on `master` once it is
+  updated to re-seed; the `ios-polysrv-*` key prefix keeps generations separate.
 
 ## 0. Where the branch is now
 
